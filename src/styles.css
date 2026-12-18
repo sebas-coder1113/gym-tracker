@@ -177,7 +177,7 @@ button:disabled { cursor: default; }
 .group-title { font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-top: 4px; }
 .exercise.done { border-color: color-mix(in srgb, var(--up) 45%, var(--border)); }
 .exercise-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
-.exercise-head h3 { font-size: 17px; line-height: 1.25; }
+.exercise-head h3 { font-size: 19px; line-height: 1.25; }
 .exercise-head .icon-btn { margin: -8px -8px 0 0; }
 .check { color: var(--up); }
 .sub-note { font-size: 13px; color: var(--gold); }
