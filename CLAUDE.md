@@ -1,0 +1,31 @@
+# Gym Tracker
+
+PWA personal para registrar entrenamientos de gimnasio (reemplaza una hoja de Google Sheets). Un solo usuario, Android, sin backend: datos en IndexedDB, funciona sin conexión. Interfaz en español, pensada para usar con una mano entre series.
+
+## Estado
+
+- Hecho (MVP, dic 2026): Entrenar, Rutinas, Progreso, Constancia, Datos; pruebas de lógica; publicada en GitHub Pages.
+- Fuera del MVP (no añadir sin pedirlo): cuentas, sincronización, temporizador de descanso, nutrición, social, recomendaciones.
+
+## Reglas
+
+- Registrar debe tomar segundos: no añadir pasos ni ventanas al flujo de "Entrenar".
+- El ciclo avanza por orden, no por calendario: siguiente pendiente = primer día sin marcar de la vuelta actual.
+- Cada serie guarda el peso y la unidad tal como se anotó; nunca convertir el historial, solo comparar en kg.
+- Récord = más peso, o el mismo peso con más repeticiones. El 1RM (Epley) siempre se etiqueta como estimación.
+- Todo registro lleva `id`, `updatedAt`, `deletedAt` (borrado suave) pensando en sincronizar después. Si cambia el esquema: nueva `version()` en Dexie y subir `BACKUP_VERSION`.
+- Después de cambiar lógica: `npm test` y `npm run build` deben pasar.
+
+## Dónde está cada cosa
+
+- `src/lib/`: lógica pura con sus pruebas (`cycle`, `records`, `units`, `stats`, `dates`, `csv`). Leer solo si se toca una regla de negocio.
+- `src/db/`: Dexie (`db.ts`), rutina inicial (`seedData.ts`), escrituras (`actions.ts`), copias (`backup.ts`), lectura en vivo (`useData.tsx`).
+- `src/screens/`: una pantalla por pestaña. `src/ui/`: componentes compartidos (ventanas inferiores, +/−, gráfico, navegación).
+- `src/styles.css`: todo el diseño (variables de tema arriba).
+- `scripts/make-icons.mjs`: regenera los íconos. `scripts/publicar.sh`: publica.
+
+## Datos clave
+
+- Publicar: `npm run publicar` (sube `dist` a la rama `gh-pages`). La ruta base `/gym-tracker/` está en `vite.config.ts`.
+- Repositorio: github.com/sebas-coder1113/gym-tracker · App: https://sebas-coder1113.github.io/gym-tracker/
+- Vista previa local: `.claude/launch.json` (`gym-dev` en 5183, `gym-preview` en 4183).

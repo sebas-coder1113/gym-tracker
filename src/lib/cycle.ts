@@ -1,0 +1,99 @@
+import type { Cycle, CycleDay, CycleState, CycleWeek, SessionItem } from './types';
+
+export interface DayRef {
+  week: CycleWeek;
+  day: CycleDay;
+  weekIndex: number;
+  dayIndex: number;
+  label: string;
+}
+
+export function dayLabel(weekIndex: number, dayIndex: number): string {
+  return `Semana ${weekIndex + 1} · Día ${dayIndex + 1}`;
+}
+
+/** Todos los días del ciclo en orden. Los descansos no existen en el modelo. */
+export function orderedDays(cycle: Cycle): DayRef[] {
+  const out: DayRef[] = [];
+  cycle.weeks.forEach((week, weekIndex) =>
+    week.days.forEach((day, dayIndex) =>
+      out.push({ week, day, weekIndex, dayIndex, label: dayLabel(weekIndex, dayIndex) }),
+    ),
+  );
+  return out;
+}
+
+export function findDay(cycle: Cycle, dayId: string | null | undefined): DayRef | null {
+  if (!dayId) return null;
+  return orderedDays(cycle).find((r) => r.day.id === dayId) ?? null;
+}
+
+/** Quita marcas de días que ya no existen y cierra la vuelta si todos están hechos. */
+export function normalizeState(cycle: Cycle, state: CycleState): CycleState {
+  const ids = orderedDays(cycle).map((r) => r.day.id);
+  const done = state.doneDayIds.filter((id) => ids.includes(id));
+  if (ids.length > 0 && done.length >= ids.length) {
+    return { doneDayIds: [], cyclesCompleted: state.cyclesCompleted + 1 };
+  }
+  return { doneDayIds: done, cyclesCompleted: state.cyclesCompleted };
+}
+
+/**
+ * Siguiente día pendiente: el primero, por orden, que no está hecho en esta vuelta.
+ * No depende del calendario: si falto un día, sigue siendo el mismo.
+ */
+export function nextPendingDay(cycle: Cycle, state: CycleState): DayRef | null {
+  const days = orderedDays(cycle);
+  if (days.length === 0) return null;
+  const done = new Set(state.doneDayIds);
+  return days.find((r) => !done.has(r.day.id)) ?? days[0];
+}
+
+/** Marca un día como hecho. Si con eso se completan todos, empieza una vuelta nueva. */
+export function completeDay(cycle: Cycle, state: CycleState, dayId: string | null): CycleState {
+  const clean = normalizeState(cycle, state);
+  if (!dayId || !findDay(cycle, dayId) || clean.doneDayIds.includes(dayId)) return clean;
+  return normalizeState(cycle, { ...clean, doneDayIds: [...clean.doneDayIds, dayId] });
+}
+
+export function uncompleteDay(cycle: Cycle, state: CycleState, dayId: string): CycleState {
+  const clean = normalizeState(cycle, state);
+  return { ...clean, doneDayIds: clean.doneDayIds.filter((id) => id !== dayId) };
+}
+
+/** Ejercicios de un día listos para una sesión. */
+export function buildSessionItems(day: CycleDay): SessionItem[] {
+  return day.groups.flatMap((g) =>
+    g.items.map((it) => ({ id: it.id, exerciseId: it.exerciseId, group: g.name, source: 'plan' as const })),
+  );
+}
+
+/** Copia una semana (con ids nuevos) y la inserta justo después de la original. */
+export function duplicateWeek(cycle: Cycle, weekId: string, newId: () => string): Cycle {
+  const index = cycle.weeks.findIndex((w) => w.id === weekId);
+  if (index < 0) return cycle;
+  const src = cycle.weeks[index];
+  const copy: CycleWeek = {
+    id: newId(),
+    days: src.days.map((d) => ({
+      id: newId(),
+      groups: d.groups.map((g) => ({
+        id: newId(),
+        name: g.name,
+        items: g.items.map((it) => ({ id: newId(), exerciseId: it.exerciseId })),
+      })),
+    })),
+  };
+  const weeks = [...cycle.weeks];
+  weeks.splice(index + 1, 0, copy);
+  return { ...cycle, weeks };
+}
+
+/** Mueve un elemento una posición arriba (-1) o abajo (+1). */
+export function moveItem<T>(list: readonly T[], index: number, dir: -1 | 1): T[] {
+  const out = [...list];
+  const target = index + dir;
+  if (index < 0 || index >= out.length || target < 0 || target >= out.length) return out;
+  [out[index], out[target]] = [out[target], out[index]];
+  return out;
+}
