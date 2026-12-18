@@ -15,7 +15,7 @@ npm install
 npm run dev        # servidor local
 npm test           # pruebas de la lógica
 npm run build      # compilación
-npm run publicar   # prueba, compila y publica en GitHub Pages
+npm run publicar   # prueba y sube main; GitHub publica solo
 ```
 
 Hecho con Vite, React, TypeScript, Dexie y vite-plugin-pwa.

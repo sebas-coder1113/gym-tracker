@@ -22,10 +22,11 @@ PWA personal para registrar entrenamientos de gimnasio (reemplaza una hoja de Go
 - `src/db/`: Dexie (`db.ts`), rutina inicial (`seedData.ts`), escrituras (`actions.ts`), copias (`backup.ts`), lectura en vivo (`useData.tsx`).
 - `src/screens/`: una pantalla por pestaña. `src/ui/`: componentes compartidos (ventanas inferiores, +/−, gráfico, navegación).
 - `src/styles.css`: todo el diseño (variables de tema arriba).
-- `scripts/make-icons.mjs`: regenera los íconos. `scripts/publicar.sh`: publica.
+- `scripts/make-icons.mjs`: regenera los íconos. `scripts/publicar.sh`: prueba y sube `main`.
 
 ## Datos clave
 
-- Publicar: `npm run publicar` (sube `dist` a la rama `gh-pages`). La ruta base `/gym-tracker/` está en `vite.config.ts`.
+- Publicar: es automático. Todo lo que llega a `main` se prueba, compila y publica solo (`.github/workflows/publicar.yml`); si una prueba falla, no se publica. Desde el ordenador, `npm run publicar` prueba y sube `main`. La ruta base `/gym-tracker/` está en `vite.config.ts`.
+- Los cambios se pueden pedir desde el ordenador o desde Claude en la web/celular; en ambos casos un cambio solo llega al celular cuando está en `main`.
 - Repositorio: github.com/sebas-coder1113/gym-tracker · App: https://sebas-coder1113.github.io/gym-tracker/
 - Vista previa local: `.claude/launch.json` (`gym-dev` en 5183, `gym-preview` en 4183).
