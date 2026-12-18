@@ -13,6 +13,7 @@ rm -rf .git
 git init -q -b gh-pages
 git add -A
 git -c user.name="$NAME" -c user.email="$EMAIL" commit -q -m "Publicar $(date +%Y-%m-%d\ %H:%M)"
-git push -q -f "$REMOTE" gh-pages
+# Usa la sesión de GitHub CLI (gh) para autenticarse, sin tocar la configuración global de git.
+git -c credential.helper= -c credential.helper='!gh auth git-credential' push -q -f "$REMOTE" gh-pages
 rm -rf .git
 echo "Publicado. Los cambios tardan 1-2 minutos en verse."
