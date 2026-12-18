@@ -28,5 +28,12 @@ PWA personal para registrar entrenamientos de gimnasio (reemplaza una hoja de Go
 
 - Publicar: es automático. Todo lo que llega a `main` se prueba, compila y publica solo (`.github/workflows/publicar.yml`); si una prueba falla, no se publica. Desde el ordenador, `npm run publicar` prueba y sube `main`. La ruta base `/gym-tracker/` está en `vite.config.ts`.
 - Los cambios se pueden pedir desde el ordenador o desde Claude en la web/celular; en ambos casos un cambio solo llega al celular cuando está en `main`.
+
+## Sesiones en la nube (pedidos desde el celular)
+
+- El usuario no es técnico y suele escribir desde el gimnasio: responder corto, en lenguaje simple, y hacer todos los pasos técnicos sin pedirle comandos.
+- Al empezar: `npm ci`. Antes de dar un cambio por terminado: `npm test` y `npm run build`.
+- Al terminar un cambio, preguntar si lo publica. Publicar = llevar el cambio a `main` y subirlo. Si no se puede subir a `main` directamente, crear el pull request y decirle con clics cómo aceptarlo (botón Merge en GitHub).
+- No publicar a medias: `main` siempre debe quedar con pruebas y compilación en verde.
 - Repositorio: github.com/sebas-coder1113/gym-tracker · App: https://sebas-coder1113.github.io/gym-tracker/
 - Vista previa local: `.claude/launch.json` (`gym-dev` en 5183, `gym-preview` en 4183).
