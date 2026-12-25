@@ -42,6 +42,12 @@ export function formatDate(iso: string, withWeekday = true): string {
   return d.getFullYear() === new Date().getFullYear() ? base : `${base} ${d.getFullYear()}`;
 }
 
+/** "hoy", "ayer" o "hace 5 días". */
+export function relativeDay(iso: string, today = todayISO()): string {
+  const days = Math.round((parseISO(today).getTime() - parseISO(iso).getTime()) / 86_400_000);
+  return days <= 0 ? 'hoy' : days === 1 ? 'ayer' : `hace ${days} días`;
+}
+
 export function daysBetween(fromMs: number, toMs: number): number {
   return Math.floor((toMs - fromMs) / 86_400_000);
 }

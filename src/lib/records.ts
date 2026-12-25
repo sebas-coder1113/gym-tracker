@@ -1,5 +1,5 @@
-import type { SetEntry } from './types';
-import { compareSets, type Liftable } from './units';
+import type { LoadType, SetEntry, Unit } from './types';
+import { compareSets, convertWeight, epley1RM, type Liftable } from './units';
 
 export type Trend = 'up' | 'same' | 'down' | 'new';
 
@@ -91,4 +91,40 @@ export function summarize(sets: readonly SetEntry[], excludeSessionId?: string |
     last: history.length ? history[history.length - 1].best : null,
     record: bestSet(filtered),
   };
+}
+
+export interface RecordEvent {
+  exerciseId: string;
+  date: string;
+  set: SetEntry;
+  /** La marca que superó. */
+  previous: SetEntry;
+}
+
+/**
+ * Récords personales con fecha, del más reciente al más antiguo. Los registros
+ * base no tienen fecha: sirven de marca a superar pero no aparecen como récord.
+ */
+export function recordEvents(setsByExercise: Iterable<readonly SetEntry[]>): RecordEvent[] {
+  const out: RecordEvent[] = [];
+  for (const sets of setsByExercise) {
+    let record: SetEntry | null = null;
+    for (const e of buildHistory(sets)) {
+      if (e.isRecord && e.date && record) out.push({ exerciseId: e.best.exerciseId, date: e.date, set: e.best, previous: record });
+      if (!record || compareSets(e.best, record) > 0) record = e.best;
+    }
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date) || b.set.createdAt - a.set.createdAt);
+}
+
+/**
+ * Valor de una entrada del historial para ver el avance en el tiempo, en la unidad
+ * del ejercicio: 1RM estimado si el peso anotado es toda la carga, repeticiones en
+ * peso corporal y lastre en peso corporal con lastre.
+ */
+export function progressValue(entry: HistoryEntry, exercise: { unit: Unit; loadType: LoadType }): number {
+  if (exercise.loadType === 'bodyweight') return entry.best.reps;
+  const inUnit = (s: SetEntry) => convertWeight(s.weight, s.unit, exercise.unit);
+  if (exercise.loadType === 'bodyweight_plus') return inUnit(entry.best);
+  return Math.max(...entry.sets.map((s) => epley1RM(inUnit(s), s.reps)));
 }

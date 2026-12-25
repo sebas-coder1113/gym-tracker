@@ -12,6 +12,12 @@ export function dayLabel(weekIndex: number, dayIndex: number): string {
   return `Semana ${weekIndex + 1} · Día ${dayIndex + 1}`;
 }
 
+/** Nombre de un día a partir de sus grupos: "Hombro + Espalda". Los ejercicios extra no cuentan. */
+export function groupTitle(groups: readonly string[], fallback: string): string {
+  const names = [...new Set(groups.filter((g) => g && g !== 'Extra'))];
+  return names.length ? names.join(' + ') : fallback;
+}
+
 /** Todos los días del ciclo en orden. Los descansos no existen en el modelo. */
 export function orderedDays(cycle: Cycle): DayRef[] {
   const out: DayRef[] = [];

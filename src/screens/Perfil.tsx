@@ -23,7 +23,7 @@ function download(filename: string, text: string, mime: string): void {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function Datos() {
+export function Perfil() {
   const { settings, sessions, sets, exById } = useAppData();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Backup | null>(null);
@@ -86,7 +86,34 @@ export function Datos() {
 
   return (
     <main className="screen">
-      <h1>Datos</h1>
+      <h1>Perfil</h1>
+
+      <section className="card">
+        <label className="field">
+          <span>Tu nombre</span>
+          <input
+            type="text"
+            autoComplete="given-name"
+            maxLength={24}
+            placeholder="Para saludarte en Inicio"
+            defaultValue={settings.userName}
+            onBlur={(e) => {
+              const userName = e.target.value.trim();
+              if (userName !== settings.userName) void updateSettings({ userName });
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </label>
+        <div className="field">
+          <span>Apariencia</span>
+          <Segmented<Theme>
+            label="Tema"
+            value={settings.theme}
+            onChange={(v) => void updateSettings({ theme: v })}
+            options={[{ value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }, { value: 'system', label: 'Automático' }]}
+          />
+        </div>
+      </section>
 
       <section className="card">
         <div className="card-head"><h2>Copia de seguridad</h2></div>
@@ -121,7 +148,7 @@ export function Datos() {
       <section className="card">
         <div className="card-head"><h2>Almacenamiento</h2></div>
         <p className="status-line">
-          Protegido contra borrado automático: <b>{persisted === null ? 'no disponible' : persisted ? 'sí ✓' : 'todavía no'}</b>
+          Protegido contra borrado automático: <b>{persisted === null ? 'no disponible' : persisted ? 'sí' : 'todavía no'}</b>
         </p>
         {persisted === false && (
           <>
@@ -129,16 +156,6 @@ export function Datos() {
             <button className="btn btn-block" onClick={askPersist}>Pedir protección</button>
           </>
         )}
-      </section>
-
-      <section className="card">
-        <div className="card-head"><h2>Apariencia</h2></div>
-        <Segmented<Theme>
-          label="Tema"
-          value={settings.theme}
-          onChange={(v) => void updateSettings({ theme: v })}
-          options={[{ value: 'dark', label: 'Oscuro' }, { value: 'light', label: 'Claro' }, { value: 'system', label: 'Automático' }]}
-        />
       </section>
 
       <section className="card">

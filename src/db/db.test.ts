@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { nextPendingDay } from '../lib/cycle';
 import { buildCsv } from '../lib/csv';
 import {
-  addExtraItem, deleteSession, discardEmptyStaleSession, ensureSeed, ensureSession, finishSession, logSet, readSettings, resetAll,
+  addExtraItem, applyDesignDefaults, deleteSession, discardEmptyStaleSession, ensureSeed, ensureSession, finishSession, logSet, readSettings, resetAll,
   substituteItem, switchSessionDay,
 } from './actions';
 import { exportBackup, importBackup, parseBackup } from './backup';
@@ -88,6 +88,16 @@ describe('sesiones y avance del ciclo en la base de datos', () => {
     const set = await logSet({ dayId: 'w2d4', exercise: await exercise('ex-curl-barra-polea'), weight: 18, reps: 10 }, db);
     await discardEmptyStaleSession(db, '2099-01-01');
     expect((await db.sessions.get(set.sessionId!))!.deletedAt).toBeNull();
+  });
+
+  it('quien viene del diseño anterior pasa una sola vez al tema claro', async () => {
+    await db.meta.delete('uiVersion');
+    await db.meta.put({ key: 'theme', value: 'dark', updatedAt: 1 });
+    await applyDesignDefaults(db);
+    expect((await readSettings(db)).theme).toBe('light');
+    await db.meta.put({ key: 'theme', value: 'dark', updatedAt: 2 });
+    await applyDesignDefaults(db);
+    expect((await readSettings(db)).theme).toBe('dark');
   });
 
   it('eliminar una sesión borra sus series sin tocar los registros base', async () => {

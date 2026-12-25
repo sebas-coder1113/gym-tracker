@@ -3,18 +3,18 @@ import {
   addExtraItem, deleteSession, ensureSession, finishSession, logSet, removeItem, substituteItem, switchSessionDay,
 } from '../db/actions';
 import { useAppData, type AppData } from '../db/useData';
-import { buildSessionItems, findDay, nextPendingDay, orderedDays } from '../lib/cycle';
-import { daysBetween, formatDate, todayISO } from '../lib/dates';
-import { bestSet, isPersonalRecord, summarize, trendVs } from '../lib/records';
+import { buildSessionItems, findDay, groupTitle, nextPendingDay, orderedDays } from '../lib/cycle';
+import { formatDate, todayISO } from '../lib/dates';
+import { bestSet, buildHistory, isPersonalRecord } from '../lib/records';
 import type { Exercise, SessionItem, SetEntry } from '../lib/types';
-import { formatSet, usesWeight } from '../lib/units';
+import { formatNumber, formatSet, usesWeight } from '../lib/units';
 import { afterOverlaysClose } from '../ui/backStack';
-import { RecordBadge, TrendBadge } from '../ui/bits';
 import { ExercisePicker } from '../ui/ExercisePicker';
+import { Icon } from '../ui/Icon';
+import { NumField } from '../ui/NumField';
 import { goDetail, goTab } from '../ui/router';
 import { SetEditor } from '../ui/SetEditor';
 import { ConfirmSheet, Sheet } from '../ui/Sheet';
-import { Stepper } from '../ui/Stepper';
 import { toast } from '../ui/toast';
 
 type Overlay =
@@ -25,133 +25,153 @@ type Overlay =
   | { kind: 'editSet'; set: SetEntry }
   | { kind: 'finish' }
   | { kind: 'discard' }
-  | { kind: 'done'; label: string; exercises: number; records: number; next: string; cycleDone: boolean }
+  | { kind: 'done'; title: string; exercises: number; records: number; next: string; cycleDone: boolean }
   | null;
+
+const itemKey = (it: SessionItem) => `${it.id}:${it.exerciseId}`;
+
+/** Todo el historial del ejercicio menos la sesión en curso (los registros base sí cuentan). */
+function priorSets(data: AppData, exerciseId: string): SetEntry[] {
+  const all = data.setsByExercise.get(exerciseId) ?? [];
+  const activeId = data.active?.id;
+  return activeId ? all.filter((s) => s.sessionId !== activeId) : all;
+}
+
+/** Series de la última vez que se hizo el ejercicio, sin contar la sesión en curso. */
+function previousSets(data: AppData, exerciseId: string): SetEntry[] {
+  return buildHistory(priorSets(data, exerciseId)).at(-1)?.sets ?? [];
+}
 
 export function Entrenar() {
   const data = useAppData();
   const { cycle, cycleState, active, exById } = data;
   const [previewDayId, setPreviewDayId] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
+  // undefined: se abre solo el siguiente ejercicio por hacer · null: todos cerrados · texto: el que eligió el usuario
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
 
   const pending = nextPendingDay(cycle, cycleState);
   const dayRef = active ? findDay(cycle, active.dayId) : (findDay(cycle, previewDayId) ?? pending);
   const dayId = dayRef?.day.id ?? null;
   const items = active ? active.items : dayRef ? buildSessionItems(dayRef.day) : [];
   const label = active ? active.label : (dayRef?.label ?? '');
+  const title = groupTitle(items.map((it) => it.group), label);
   const sessionSets = active ? data.sets.filter((s) => s.sessionId === active.id) : [];
   const setsOf = (exerciseId: string) =>
     sessionSets.filter((s) => s.exerciseId === exerciseId).sort((a, b) => a.createdAt - b.createdAt);
 
-  const groups: { name: string; items: SessionItem[] }[] = [];
-  for (const it of items) {
-    const g = groups.find((x) => x.name === it.group);
-    if (g) g.items.push(it);
-    else groups.push({ name: it.group, items: [it] });
-  }
-  const doneCount = items.filter((it) => setsOf(it.exerciseId).length > 0).length;
-  const isPending = !active && dayRef?.day.id === pending?.day.id;
+  // Un ejercicio queda completo al llegar a las series que se hicieron la última vez (mínimo una).
+  const rows = items.map((it) => {
+    const logged = setsOf(it.exerciseId);
+    const planned = Math.max(1, previousSets(data, it.exerciseId).length);
+    return { item: it, key: itemKey(it), logged, planned, complete: logged.length >= planned };
+  });
+  const doneCount = rows.filter((r) => r.logged.length > 0).length;
+  const completeCount = rows.filter((r) => r.complete).length;
+  const autoKey = rows.find((r) => !r.complete)?.key ?? null;
+  const openKey = picked === undefined ? autoKey : picked;
   const today = todayISO();
-  const trainedToday = data.sessions.some((s) => s.status === 'done' && s.date === today);
 
   const withSession = async () => (await ensureSession(dayId)).id;
 
   const finish = async (date: string) => {
     if (!active) return;
-    const records = items.filter((it) => {
-      const mine = setsOf(it.exerciseId);
-      const best = bestSet(mine);
-      const prior = (data.setsByExercise.get(it.exerciseId) ?? []).filter((s) => s.sessionId !== active.id);
-      return best !== null && isPersonalRecord(best, prior);
+    const records = rows.filter((r) => {
+      const best = bestSet(r.logged);
+      return best !== null && isPersonalRecord(best, priorSets(data, r.item.exerciseId));
     }).length;
     const state = await finishSession(active.id, date);
     const next = nextPendingDay(cycle, state);
     setPreviewDayId(null);
+    setPicked(undefined);
     setOverlay({
       kind: 'done',
-      label: active.label,
+      title,
       exercises: doneCount,
       records,
-      next: next?.label ?? '',
+      next: next ? groupTitle(next.day.groups.map((g) => g.name), next.label) : '',
       cycleDone: state.cyclesCompleted > cycleState.cyclesCompleted,
     });
   };
 
   const closeDone = () => {
     setOverlay(null);
-    requestAnimationFrame(() => window.scrollTo(0, 0));
+    afterOverlaysClose(() => goTab('inicio'));
   };
 
   if (orderedDays(cycle).length === 0) {
     return (
-      <main className="screen">
-        <h1>Entrenar</h1>
+      <main className="screen screen-focus">
+        <header className="train-head">
+          <button className="round-btn" aria-label="Volver al inicio" onClick={() => goTab('inicio')}><Icon name="back" /></button>
+          <div className="train-title"><h1>Entrenar</h1></div>
+        </header>
         <p className="empty">Tu rutina no tiene días todavía.</p>
         <button className="btn btn-primary btn-block" onClick={() => goTab('rutinas')}>Crear mi rutina</button>
       </main>
     );
   }
 
+  const canFinish = active !== null && sessionSets.length > 0;
+
   return (
-    <main className="screen">
-      <BackupReminder data={data} />
+    <main className="screen screen-focus">
+      <header className="train-head">
+        <button className="round-btn" aria-label="Volver al inicio" onClick={() => goTab('inicio')}><Icon name="back" /></button>
+        <div className="train-title">
+          <h1>{title}</h1>
+          <button className="train-day" onClick={() => setOverlay({ kind: 'days' })} aria-label={`${label}. Cambiar día`}>
+            {label} <Icon name="down" size={14} />
+          </button>
+        </div>
+        <button className="btn btn-dark btn-pill" disabled={!canFinish} onClick={() => setOverlay({ kind: 'finish' })}>Terminar</button>
+      </header>
+
       {active && active.date !== today && (
         <div className="notice">
           Tienes una sesión sin terminar del <b>{formatDate(active.date)}</b>. Termínala o descártala para empezar otra.
         </div>
       )}
 
-      <header className="day-head">
-        <div>
-          <p className="eyebrow">
-            {active ? 'Sesión en curso' : isPending ? 'Siguiente entrenamiento' : 'Día elegido'}
-            {!active && trainedToday && ' · hoy ya entrenaste ✓'}
-          </p>
-          <h1>{label}</h1>
-          <p className="day-groups">{groups.filter((g) => g.name !== 'Extra').map((g) => g.name).join(' · ')}</p>
+      <div className="seg-progress" aria-label={`${completeCount} de ${items.length} ejercicios completos`}>
+        <div aria-hidden="true">
+          {rows.map((r) => (
+            <i key={r.key} className={r.key === openKey && !r.complete ? 'now' : r.logged.length > 0 ? 'done' : ''} />
+          ))}
         </div>
-        <button className="btn btn-small" onClick={() => setOverlay({ kind: 'days' })}>Cambiar día</button>
-      </header>
-
-      <div className="progress" aria-label={`${doneCount} de ${items.length} ejercicios registrados`}>
-        <div className="progress-bar"><div style={{ width: `${items.length ? (doneCount / items.length) * 100 : 0}%` }} /></div>
-        <span>{doneCount}/{items.length}</span>
+        <span>{completeCount} de {items.length}</span>
       </div>
 
-      {groups.map((g) => (
-        <section key={g.name} className="group">
-          <h2 className="group-title">{g.name}</h2>
-          {g.items.map((it) => {
-            const exercise = exById.get(it.exerciseId);
-            if (!exercise) return null;
-            return (
-              <ExerciseCard
-                key={`${it.id}:${it.exerciseId}`}
-                item={it}
-                exercise={exercise}
-                data={data}
-                logged={setsOf(it.exerciseId)}
-                onLog={async (weight, reps) => {
-                  await logSet({ dayId, exercise, weight, reps });
-                  navigator.vibrate?.(20);
-                }}
-                onMenu={() => setOverlay({ kind: 'menu', item: it })}
-                onEditSet={(set) => setOverlay({ kind: 'editSet', set })}
-              />
-            );
-          })}
-        </section>
-      ))}
+      {rows.map((r, i) => {
+        const exercise = exById.get(r.item.exerciseId);
+        if (!exercise) return null;
+        return (
+          <ExerciseCard
+            key={r.key}
+            item={r.item}
+            index={i}
+            exercise={exercise}
+            data={data}
+            logged={r.logged}
+            open={r.key === openKey}
+            onToggle={() => setPicked(r.key === openKey ? null : r.key)}
+            onLog={async (weight, reps, finished) => {
+              await logSet({ dayId, exercise, weight, reps });
+              navigator.vibrate?.(20);
+              // Al marcar la última fila se pasa solo al siguiente ejercicio por hacer.
+              setPicked(finished ? undefined : r.key);
+            }}
+            onMenu={() => setOverlay({ kind: 'menu', item: r.item })}
+            onEditSet={(set) => setOverlay({ kind: 'editSet', set })}
+          />
+        );
+      })}
 
-      <button className="btn btn-block btn-dashed" onClick={() => setOverlay({ kind: 'extra' })}>+ Añadir ejercicio extra</button>
-
-      <div className="finish">
-        <button className="btn btn-primary btn-block btn-big" disabled={!active || sessionSets.length === 0} onClick={() => setOverlay({ kind: 'finish' })}>
-          Terminar sesión
+      <div className="train-foot">
+        <button className="btn btn-block btn-dashed" onClick={() => setOverlay({ kind: 'extra' })}>
+          <Icon name="plus" size={18} /> Añadir ejercicio extra
         </button>
-        {!active || sessionSets.length === 0 ? (
-          <p className="hint">Registra al menos un ejercicio para poder terminar.</p>
-        ) : null}
+        {!canFinish && <p className="hint" style={{ textAlign: 'center', marginTop: 8 }}>Marca al menos una serie para poder terminar.</p>}
         {active && (
           <button className="btn btn-ghost-danger btn-block" onClick={() => setOverlay({ kind: 'discard' })}>Descartar sesión</button>
         )}
@@ -173,6 +193,7 @@ export function Entrenar() {
                       onClick={async () => {
                         if (active) await switchSessionDay(active.id, day.id);
                         else setPreviewDayId(day.id);
+                        setPicked(undefined);
                         setOverlay(null);
                         window.scrollTo(0, 0);
                       }}
@@ -181,7 +202,7 @@ export function Entrenar() {
                         <span className="list-title">Día {d + 1}</span>
                         <span className="list-sub">{day.groups.map((g) => g.name).join(' · ') || 'Sin ejercicios'}</span>
                       </span>
-                      {day.id === pending?.day.id ? <span className="tag tag-accent">Siguiente</span> : done ? <span className="tag">Hecho ✓</span> : null}
+                      {day.id === pending?.day.id ? <span className="tag tag-accent">Siguiente</span> : done ? <span className="tag tag-done">Hecho</span> : null}
                     </button>
                   );
                 })}
@@ -220,6 +241,7 @@ export function Entrenar() {
           excludeIds={items.map((it) => it.exerciseId)}
           onPick={async (e) => {
             await substituteItem(await withSession(), overlay.item.id, e.id);
+            setPicked(undefined);
             toast(`Sustituido por ${e.name}`);
           }}
           onClose={() => setOverlay(null)}
@@ -261,6 +283,7 @@ export function Entrenar() {
           onConfirm={async () => {
             await deleteSession(active.id);
             setPreviewDayId(null);
+            setPicked(undefined);
             toast('Sesión descartada');
           }}
           onClose={() => setOverlay(null)}
@@ -270,16 +293,16 @@ export function Entrenar() {
       {overlay?.kind === 'done' && (
         <Sheet title="¡Sesión guardada!" onClose={closeDone}>
           <div className="done-summary">
-            <div className="done-check">✓</div>
-            <p className="done-label">{overlay.label}</p>
+            <div className="done-check"><Icon name="check" size={32} /></div>
+            <p className="done-label">{overlay.title}</p>
             <p className="sheet-text">
               {overlay.exercises} {overlay.exercises === 1 ? 'ejercicio registrado' : 'ejercicios registrados'}
-              {overlay.records > 0 && <> · 🏆 {overlay.records} {overlay.records === 1 ? 'récord' : 'récords'}</>}
+              {overlay.records > 0 && <> · <b>{overlay.records} {overlay.records === 1 ? 'récord' : 'récords'}</b></>}
             </p>
-            {overlay.cycleDone && <p className="done-cycle">🎉 ¡Ciclo completado!</p>}
-            <p className="sheet-text">Siguiente: <b>{overlay.next}</b></p>
+            {overlay.cycleDone && <p className="done-cycle">¡Ciclo completado!</p>}
+            {overlay.next && <p className="sheet-text">Siguiente: <b>{overlay.next}</b></p>}
           </div>
-          <button className="btn btn-primary btn-block" onClick={closeDone}>Listo</button>
+          <button className="btn btn-primary btn-block btn-big" onClick={closeDone}>Listo</button>
         </Sheet>
       )}
     </main>
@@ -288,106 +311,167 @@ export function Entrenar() {
 
 interface CardProps {
   item: SessionItem;
+  index: number;
   exercise: Exercise;
   data: AppData;
   logged: SetEntry[];
-  onLog: (weight: number, reps: number) => Promise<void>;
+  open: boolean;
+  onToggle: () => void;
+  /** `finished`: era la última fila pendiente del ejercicio. */
+  onLog: (weight: number, reps: number, finished: boolean) => Promise<void>;
   onMenu: () => void;
   onEditSet: (set: SetEntry) => void;
 }
 
-function ExerciseCard({ item, exercise, data, logged, onLog, onMenu, onEditSet }: CardProps) {
-  const activeId = data.active?.id ?? null;
+function ExerciseCard({ item, index, exercise, data, logged, open, onToggle, onLog, onMenu, onEditSet }: CardProps) {
   const allSets = data.setsByExercise.get(exercise.id) ?? [];
-  const { last, record } = summarize(allSets, activeId);
+  const prior = priorSets(data, exercise.id);
+  const lastSets = previousSets(data, exercise.id);
+  const last = bestSet(lastSets);
+  const record = bestSet(prior);
   const weighted = usesWeight(exercise.loadType);
 
   // Sin historial propio (p. ej. un sustituto nuevo): parte de la marca del ejercicio que reemplaza.
   const replaced = item.replacesExerciseId ? data.exById.get(item.replacesExerciseId) : undefined;
-  const fallback = replaced && replaced.unit === exercise.unit
-    ? summarize(data.setsByExercise.get(replaced.id) ?? [], activeId).last
-    : null;
-  const start = last ?? fallback;
+  const fallback = replaced && replaced.unit === exercise.unit ? bestSet(previousSets(data, replaced.id)) : null;
 
-  const [weight, setWeight] = useState(start?.weight ?? 0);
-  const [reps, setReps] = useState(start?.reps ?? 10);
-  const [adding, setAdding] = useState(false);
+  // "Agregar serie" suma filas por encima de las que se hicieron la última vez.
+  const [extra, setExtra] = useState(0);
+  // Lo que el usuario escribió en la fila activa; se descarta al guardarla.
+  const [typed, setTyped] = useState<{ row: number; weight?: number; reps?: number }>({ row: -1 });
   const [busy, setBusy] = useState(false);
 
-  const draft = { weight: weighted ? weight : 0, unit: exercise.unit, reps };
-  const sameAsLast = last !== null && last.unit === exercise.unit && last.weight === draft.weight && last.reps === reps;
-  const wouldBeRecord = isPersonalRecord(draft, allSets);
-  const done = logged.length > 0;
+  const planned = Math.max(1, lastSets.length);
+  const total = Math.max(planned + extra, logged.length);
+  const complete = logged.length >= planned;
   const best = bestSet(logged);
-  const prior = allSets.filter((s) => s.sessionId !== activeId);
+  const isRecord = best !== null && isPersonalRecord(best, prior);
+
+  // El peso sigue al de la última serie de hoy; las repeticiones, a las de esa misma serie la última vez.
+  const prefill = (row: number) => ({
+    weight: logged.at(-1)?.weight ?? lastSets[row]?.weight ?? lastSets.at(-1)?.weight ?? fallback?.weight ?? 0,
+    reps: lastSets[row]?.reps ?? logged.at(-1)?.reps ?? lastSets.at(-1)?.reps ?? fallback?.reps ?? 10,
+  });
+  const activeRow = logged.length;
+  const mine = typed.row === activeRow ? typed : { row: activeRow };
+  const draft = {
+    weight: weighted ? (mine.weight ?? prefill(activeRow).weight) : 0,
+    unit: exercise.unit,
+    reps: mine.reps ?? prefill(activeRow).reps,
+  };
+  const wouldBeRecord = isPersonalRecord(draft, allSets);
 
   const save = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      await onLog(draft.weight, reps);
-      setAdding(false);
+      await onLog(draft.weight, draft.reps, logged.length + 1 >= total);
+      if (logged.length + 1 > planned) setExtra((n) => Math.max(0, n - 1));
     } finally {
       setBusy(false);
     }
   };
 
-  const steppers = (
-    <div className="steppers">
-      {weighted && <Stepper label="peso" unit={exercise.loadType === 'per_side' ? `${exercise.unit}/lado` : exercise.unit} value={weight} onChange={setWeight} step={exercise.step} />}
-      <Stepper label="repeticiones" unit="rep" value={reps} onChange={setReps} step={1} min={1} integer />
-    </div>
-  );
+  const unitLabel = exercise.loadType === 'per_side'
+    ? `${exercise.unit}/lado`
+    : exercise.loadType === 'bodyweight_plus' ? `Lastre (${exercise.unit})` : exercise.unit;
+  const summary = logged.length > 0 && best
+    ? `${logged.length} ${logged.length === 1 ? 'serie' : 'series'} · mejor ${formatSet(best, exercise.loadType)}`
+    : last ? `Última vez ${formatSet(last, exercise.loadType)}` : 'Sin registros todavía';
 
+  if (!open) {
+    return (
+      <article className="ex-card">
+        <button className="ex-head" onClick={onToggle} aria-expanded={false}>
+          {complete ? (
+            <span className="ex-num done"><Icon name="check" size={18} label="Hecho" /></span>
+          ) : (
+            <span className={`ex-num${logged.length > 0 ? ' part' : ''}`}>{index + 1}</span>
+          )}
+          <span className="row-main">
+            <span className="row-title">{exercise.name}</span>
+            <span className="row-sub">{summary}</span>
+          </span>
+          {isRecord && <span className="pill pill-gold">Récord</span>}
+          <span className="chev"><Icon name="down" size={18} /></span>
+        </button>
+      </article>
+    );
+  }
+
+  const gridClass = `set-grid${weighted ? '' : ' no-weight'}`;
   return (
-    <article className={`card exercise${done ? ' done' : ''}`}>
-      <div className="exercise-head">
-        <div>
-          <h3>{done && <span className="check">✓ </span>}{exercise.name}</h3>
-          {item.source === 'sub' && replaced && <p className="sub-note">En lugar de {replaced.name}</p>}
-          <p className="marks">
-            <span>Último: <b>{last ? formatSet(last, exercise.loadType) : '—'}</b></span>
-            <span>Récord: <b>{record ? formatSet(record, exercise.loadType) : '—'}</b></span>
-          </p>
-        </div>
-        <button className="icon-btn" onClick={onMenu} aria-label={`Opciones de ${exercise.name}`}>⋯</button>
+    <article className="ex-card open">
+      <div className="ex-top">
+        <button className="ex-head" onClick={onToggle} aria-expanded={true}>
+          <span className="tile-icon accent"><Icon name="dumbbell" size={26} /></span>
+          <span className="row-main">
+            <span className="ex-name">{exercise.name}</span>
+            {item.source === 'sub' && replaced && <span className="sub-note">En lugar de {replaced.name}</span>}
+            <span className="list-sub">
+              {exercise.muscle || 'Sin grupo'} · {last ? `Última vez ${formatSet(last, exercise.loadType)}` : 'Sin registros todavía'}
+            </span>
+          </span>
+        </button>
+        <button className="icon-btn" onClick={onMenu} aria-label={`Opciones de ${exercise.name}`}><Icon name="more" /></button>
       </div>
 
-      {done ? (
-        <>
-          <div className="logged">
-            {logged.map((s, i) => (
-              <button key={s.id} className="chip" onClick={() => onEditSet(s)} aria-label={`Serie ${i + 1}: ${formatSet(s, exercise.loadType)}. Tocar para corregir`}>
-                {formatSet(s, exercise.loadType)}
+      <div className={`${gridClass} set-labels`} aria-hidden="true">
+        <span>Serie</span>
+        {weighted && <span>{unitLabel[0].toUpperCase() + unitLabel.slice(1)}</span>}
+        <span>Reps</span>
+        <span>Hecha</span>
+      </div>
+
+      {Array.from({ length: total }, (_, row) => {
+        const done = logged[row];
+        if (done) {
+          const edit = () => onEditSet(done);
+          const text = `Serie ${row + 1}: ${formatSet(done, exercise.loadType)}. Tocar para corregir`;
+          return (
+            <div key={done.id} className={`${gridClass} done`}>
+              <span className="set-n">{row + 1}</span>
+              {weighted && <button className="set-cell" onClick={edit} aria-label={text}>{formatNumber(done.weight)}</button>}
+              <button className="set-cell" onClick={edit} aria-label={weighted ? `Repeticiones de la serie ${row + 1}` : text}>{done.reps}</button>
+              <button className="check-btn done" onClick={edit} aria-label={`Serie ${row + 1} hecha. Tocar para corregir`}><Icon name="check" size={20} /></button>
+            </div>
+          );
+        }
+        if (row === activeRow) {
+          return (
+            <div key="activa" className={gridClass}>
+              <span className="set-n">{row + 1}</span>
+              {weighted && (
+                <NumField label={`Peso de la serie ${row + 1}, en ${unitLabel}`} value={draft.weight} onChange={(weight) => setTyped({ ...mine, weight })} />
+              )}
+              <NumField label={`Repeticiones de la serie ${row + 1}`} value={draft.reps} onChange={(reps) => setTyped({ ...mine, reps })} integer min={1} />
+              <button className="check-btn" onClick={save} disabled={busy} aria-label={`Guardar serie ${row + 1}: ${formatSet(draft, exercise.loadType)}`}>
+                <Icon name="check" size={20} />
               </button>
-            ))}
-            {best && <TrendBadge trend={trendVs(best, last)} withLabel />}
-            {best && isPersonalRecord(best, prior) && <RecordBadge />}
+            </div>
+          );
+        }
+        const next = prefill(row);
+        return (
+          <div key={`pendiente-${row}`} className={gridClass} aria-hidden="true">
+            <span className="set-n">{row + 1}</span>
+            {weighted && <span className="set-cell">{formatNumber(next.weight)}</span>}
+            <span className="set-cell">{next.reps}</span>
+            <span className="check-btn wait"><Icon name="check" size={20} /></span>
           </div>
-          {adding ? (
-            <>
-              {steppers}
-              <div className="row-buttons">
-                <button className="btn" onClick={() => setAdding(false)}>Cancelar</button>
-                <button className="btn btn-primary" onClick={save} disabled={busy}>Guardar serie</button>
-              </div>
-            </>
-          ) : (
-            <button className="btn btn-small" onClick={() => setAdding(true)}>+ Otra serie</button>
-          )}
-        </>
-      ) : (
-        <>
-          {steppers}
-          <button className={`btn btn-primary btn-block btn-big${wouldBeRecord ? ' btn-record' : ''}`} onClick={save} disabled={busy}>
-            {sameAsLast ? (
-              <>✓ Igual que la última vez</>
-            ) : (
-              <>{wouldBeRecord ? '🏆 Guardar ' : 'Guardar '}{formatSet(draft, exercise.loadType)}</>
-            )}
-          </button>
-        </>
+        );
+      })}
+
+      {logged.length < total && wouldBeRecord && (
+        <p className="record-hint"><Icon name="trophy" size={16} /> Con esta serie superas tu récord{record ? ` de ${formatSet(record, exercise.loadType)}` : ''}</p>
       )}
+      {isRecord && logged.length >= total && (
+        <p className="record-hint"><Icon name="trophy" size={16} /> Nuevo récord: {formatSet(best, exercise.loadType)}</p>
+      )}
+
+      <button className="add-set" onClick={() => setExtra((n) => n + 1)}>
+        <Icon name="plus" size={18} /> Agregar serie
+      </button>
     </article>
   );
 }
@@ -409,26 +493,5 @@ function FinishSheet({ defaultDate, done, total, onFinish, onClose }: {
       </label>
       <button className="btn btn-primary btn-block btn-big" onClick={() => onFinish(date)}>Guardar y terminar</button>
     </Sheet>
-  );
-}
-
-function BackupReminder({ data }: { data: AppData }) {
-  const { settings, sessions } = data;
-  const [hidden, setHidden] = useState(false);
-  const done = sessions.filter((s) => s.status === 'done');
-  if (hidden || settings.backupEveryDays <= 0 || done.length === 0) return null;
-  const since = settings.lastBackupAt ?? done[0].startedAt;
-  const days = daysBetween(since, Date.now());
-  if (days < settings.backupEveryDays) return null;
-  return (
-    <div className="notice notice-action">
-      <span>
-        {settings.lastBackupAt ? `Hace ${days} días que no haces copia de seguridad.` : 'Todavía no has hecho una copia de seguridad.'}
-      </span>
-      <span className="notice-buttons">
-        <button className="btn btn-small btn-primary" onClick={() => goTab('datos')}>Hacer copia</button>
-        <button className="btn btn-small" onClick={() => setHidden(true)}>Luego</button>
-      </span>
-    </div>
   );
 }

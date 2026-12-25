@@ -5,6 +5,7 @@ import { formatDate, MONTH_NAMES, monthGrid, parseISO, todayISO, weekStart } fro
 import { recentWeeks, sessionsPerWeek, trainedDates, weekStreak } from '../lib/stats';
 import type { Session } from '../lib/types';
 import { formatSet } from '../lib/units';
+import { Icon } from '../ui/Icon';
 import { ConfirmSheet, Sheet } from '../ui/Sheet';
 import { toast } from '../ui/toast';
 
@@ -38,13 +39,11 @@ export function Constancia() {
   const daySessions = openDate ? done.filter((s) => s.date === openDate) : [];
 
   return (
-    <main className="screen">
-      <h1>Constancia</h1>
-
+    <>
       <section className="card">
         <div className="card-head">
           <h2>Esta semana</h2>
-          <span className={`tag${thisWeek >= goal ? ' tag-accent' : ''}`}>{thisWeek >= goal ? 'Meta cumplida ✓' : `Faltan ${goal - thisWeek}`}</span>
+          <span className={`tag${thisWeek >= goal ? ' tag-accent' : ''}`}>{thisWeek >= goal ? 'Meta cumplida' : `Faltan ${goal - thisWeek}`}</span>
         </div>
         <p className="big-number">{thisWeek}<span> / {goal} sesiones</span></p>
         <div className="dots" aria-hidden="true">
@@ -80,9 +79,9 @@ export function Constancia() {
 
       <section className="card">
         <div className="card-head">
-          <button className="icon-btn" aria-label="Mes anterior" onClick={() => shift(-1)}>‹</button>
+          <button className="icon-btn" aria-label="Mes anterior" onClick={() => shift(-1)}><Icon name="back" size={20} /></button>
           <h2>{MONTH_NAMES[cursor.month]} {cursor.year}</h2>
-          <button className="icon-btn" aria-label="Mes siguiente" onClick={() => shift(1)}>›</button>
+          <button className="icon-btn" aria-label="Mes siguiente" onClick={() => shift(1)}><Icon name="right" size={20} /></button>
         </div>
         <div className="calendar">
           {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => <span key={d} className="cal-head">{d}</span>)}
@@ -162,6 +161,6 @@ export function Constancia() {
           onClose={() => setToDelete(null)}
         />
       )}
-    </main>
+    </>
   );
 }

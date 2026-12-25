@@ -1,28 +1,46 @@
 import { useEffect } from 'react';
 import { DataProvider, useAppData } from './db/useData';
-import { Constancia } from './screens/Constancia';
-import { Datos } from './screens/Datos';
 import { Entrenar } from './screens/Entrenar';
+import { Inicio } from './screens/Inicio';
+import { Perfil } from './screens/Perfil';
 import { Progreso } from './screens/Progreso';
 import { Rutinas } from './screens/Rutinas';
+import { Icon, type IconName } from './ui/Icon';
 import { goTab, useRoute, type Tab } from './ui/router';
 import { Toast } from './ui/toast';
 
-const TABS: { tab: Tab; label: string; icon: string }[] = [
-  { tab: 'entrenar', label: 'Entrenar', icon: 'M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10' },
-  { tab: 'rutinas', label: 'Rutinas', icon: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01' },
-  { tab: 'progreso', label: 'Progreso', icon: 'M4 18l5-6 4 3 7-9M15 6h5v5' },
-  { tab: 'constancia', label: 'Constancia', icon: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4' },
-  { tab: 'datos', label: 'Datos', icon: 'M12 4v10M8 10l4 4 4-4M5 19h14' },
+const TABS: { tab: Tab; label: string; icon: IconName }[] = [
+  { tab: 'inicio', label: 'Inicio', icon: 'home' },
+  { tab: 'rutinas', label: 'Rutinas', icon: 'list' },
+  { tab: 'entrenar', label: 'Entrenar', icon: 'dumbbell' },
+  { tab: 'progreso', label: 'Progreso', icon: 'chart' },
+  { tab: 'perfil', label: 'Perfil', icon: 'user' },
 ];
 
 function Shell() {
   const route = useRoute();
-  const { settings } = useAppData();
+  const { settings, active } = useAppData();
 
   useEffect(() => {
-    document.documentElement.dataset.theme = settings.theme;
+    const apply = () => {
+      document.documentElement.dataset.theme = settings.theme;
+      // La barra del sistema toma el color de fondo del tema.
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
+    };
+    apply();
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
   }, [settings.theme]);
+
+  // Al abrir la app con una sesión en curso se entra directo a seguir registrando.
+  const hadActive = active !== null;
+  useEffect(() => {
+    if (hadActive && !window.location.hash) goTab('entrenar');
+    // Solo al abrir: después manda la navegación del usuario.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -30,19 +48,29 @@ function Shell() {
 
   return (
     <>
-      {route.tab === 'entrenar' && <Entrenar />}
+      {route.tab === 'inicio' && <Inicio />}
       {route.tab === 'rutinas' && <Rutinas />}
-      {route.tab === 'progreso' && <Progreso exerciseId={route.param} />}
-      {route.tab === 'constancia' && <Constancia />}
-      {route.tab === 'datos' && <Datos />}
-      <nav className="tabbar" aria-label="Secciones">
-        {TABS.map((t) => (
-          <button key={t.tab} className={route.tab === t.tab ? 'on' : ''} aria-current={route.tab === t.tab ? 'page' : undefined} onClick={() => goTab(t.tab)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>
-            <span>{t.label}</span>
-          </button>
-        ))}
-      </nav>
+      {route.tab === 'entrenar' && <Entrenar />}
+      {route.tab === 'progreso' && <Progreso param={route.param} />}
+      {route.tab === 'perfil' && <Perfil />}
+      {route.tab !== 'entrenar' && (
+        <nav className="tabbar" aria-label="Secciones">
+          <div className="tabbar-inner">
+            {TABS.map((t) =>
+              t.tab === 'entrenar' ? (
+                <button key={t.tab} className="tab-fab" aria-label={active ? 'Seguir entrenando' : 'Entrenar'} onClick={() => goTab(t.tab)}>
+                  <Icon name={t.icon} size={26} />
+                </button>
+              ) : (
+                <button key={t.tab} className={route.tab === t.tab ? 'on' : ''} aria-current={route.tab === t.tab ? 'page' : undefined} onClick={() => goTab(t.tab)}>
+                  <Icon name={t.icon} />
+                  <span>{t.label}</span>
+                </button>
+              ),
+            )}
+          </div>
+        </nav>
+      )}
       <Toast />
     </>
   );

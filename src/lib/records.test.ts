@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bestSet, buildHistory, isPersonalRecord, summarize, trendVs } from './records';
+import { bestSet, buildHistory, isPersonalRecord, progressValue, recordEvents, summarize, trendVs } from './records';
+import { formatGain } from './units';
 import type { SetEntry, Unit } from './types';
 
 let n = 0;
@@ -96,5 +97,35 @@ describe('historial de un ejercicio', () => {
     expect(summarize(sets, 'activa').last).toMatchObject({ weight: 18, reps: 10 });
     expect(summarize(sets, 'activa').record).toMatchObject({ weight: 18 });
     expect(summarize(sets).record).toMatchObject({ weight: 25 });
+  });
+});
+
+describe('récords recientes y avance', () => {
+  it('lista los récords con fecha, del más reciente al más antiguo, con la marca que superaron', () => {
+    const base = set(20, 10);
+    const a = set(20, 11, { session: 'a', date: '2026-12-01' });
+    const b = set(22, 8, { session: 'b', date: '2026-12-08' });
+    const worse = set(18, 12, { session: 'c', date: '2026-12-15' });
+    const events = recordEvents([[base, a, b, worse]]);
+    expect(events.map((e) => [e.date, e.set.id, e.previous.id])).toEqual([
+      ['2026-12-08', b.id, a.id],
+      ['2026-12-01', a.id, base.id],
+    ]);
+  });
+  it('el primer registro y los registros base no aparecen como récord', () => {
+    expect(recordEvents([[set(20, 10), set(25, 10)]])).toEqual([]);
+    expect(recordEvents([[set(20, 10, { session: 'a', date: '2026-12-01' })]])).toEqual([]);
+  });
+  it('describe la mejora en peso o en repeticiones', () => {
+    expect(formatGain(kg(22, 8), kg(20, 11))).toBe('+2 kg');
+    expect(formatGain(kg(20, 12), kg(20, 11))).toBe('+1 rep');
+    expect(formatGain(lb(130, 12), lb(120, 12))).toBe('+10 lb');
+    expect(formatGain(kg(22.5, 8), kg(20, 8))).toBe('+2,5 kg');
+  });
+  it('mide el avance con 1RM estimado, repeticiones o lastre según el tipo de carga', () => {
+    const [entry] = buildHistory([set(20, 15, { session: 'a', date: '2026-12-01' }), set(30, 1, { session: 'a', date: '2026-12-01' })]);
+    expect(progressValue(entry, { unit: 'kg', loadType: 'total' })).toBe(30);
+    expect(progressValue(entry, { unit: 'kg', loadType: 'bodyweight_plus' })).toBe(30);
+    expect(progressValue(entry, { unit: 'kg', loadType: 'bodyweight' })).toBe(1);
   });
 });

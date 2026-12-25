@@ -3,7 +3,7 @@ import { buildSessionItems, completeDay, findDay, uncompleteDay } from '../lib/c
 import { todayISO } from '../lib/dates';
 import type { Cycle, CycleState, Exercise, Session, SessionItem, SetEntry, Settings } from '../lib/types';
 import { db as defaultDb, type GymDB } from './db';
-import { buildSeed, CYCLE_ID } from './seedData';
+import { buildSeed, CYCLE_ID, DESIGN_VERSION } from './seedData';
 
 export const newId = (): string => crypto.randomUUID();
 
@@ -31,6 +31,18 @@ export async function ensureSeed(db: GymDB = defaultDb, now = Date.now()): Promi
   await db.transaction('rw', db.tables, async () => {
     if (await db.meta.get('seededAt')) return;
     await writeSeed(db, now);
+  });
+}
+
+/**
+ * Al abrir la app tras un rediseño: quien venía de la versión anterior (tema oscuro
+ * por defecto) pasa una sola vez al tema claro del diseño nuevo. Después manda Perfil.
+ */
+export async function applyDesignDefaults(db: GymDB = defaultDb, now = Date.now()): Promise<void> {
+  await db.transaction('rw', db.tables, async () => {
+    const row = await db.meta.get('uiVersion');
+    if (typeof row?.value === 'number' && row.value >= DESIGN_VERSION) return;
+    await writeSettings(db, { theme: 'light', uiVersion: DESIGN_VERSION }, now);
   });
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { pushBackHandler } from './backStack';
+import { Icon } from './Icon';
 
 let open = 0;
 
@@ -34,7 +35,7 @@ export function Sheet({ title, onClose, children, tall }: SheetProps) {
       <div className={`sheet${tall ? ' sheet-tall' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-head">
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Cerrar">✕</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Cerrar"><Icon name="close" size={20} /></button>
         </div>
         <div className="sheet-body">{children}</div>
       </div>

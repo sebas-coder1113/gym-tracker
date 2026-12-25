@@ -72,6 +72,15 @@ export function formatSet(set: Liftable, loadType: LoadType): string {
   return load ? `${load} × ${set.reps}` : `${set.reps} rep`;
 }
 
+/** Cuánto mejoró una marca frente a otra: "+2 kg" si subió el peso, "+1 rep" si subieron las repeticiones. */
+export function formatGain(current: Liftable, previous: Liftable): string {
+  if (compareWeight(current, previous) > 0) {
+    const diff = current.weight - convertWeight(previous.weight, previous.unit, current.unit);
+    return `+${formatNumber(Math.round(diff * 10) / 10)} ${current.unit}`;
+  }
+  return `+${current.reps - previous.reps} rep`;
+}
+
 export const LOAD_TYPE_LABEL: Record<LoadType, string> = {
   total: 'Peso total',
   per_side: 'Peso por lado',

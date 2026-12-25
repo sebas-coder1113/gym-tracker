@@ -91,6 +91,10 @@ export interface Settings {
   /** 0 = sin recordatorio. */
   backupEveryDays: number;
   theme: Theme;
+  /** Para el saludo de Inicio; puede estar vacío. */
+  userName: string;
+  /** Versión del diseño ya aplicada en este celular (ver applyDesignDefaults). */
+  uiVersion: number;
   seededAt: number;
 }
 

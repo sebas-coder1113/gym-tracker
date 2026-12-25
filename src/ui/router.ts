@@ -1,7 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
-export type Tab = 'entrenar' | 'rutinas' | 'progreso' | 'constancia' | 'datos';
-const TABS: Tab[] = ['entrenar', 'rutinas', 'progreso', 'constancia', 'datos'];
+export type Tab = 'inicio' | 'rutinas' | 'entrenar' | 'progreso' | 'perfil';
+const TABS: Tab[] = ['inicio', 'rutinas', 'entrenar', 'progreso', 'perfil'];
+/** Direcciones de la versión anterior de la app. */
+const OLD: Record<string, { tab: Tab; param: string | null }> = {
+  constancia: { tab: 'progreso', param: 'constancia' },
+  datos: { tab: 'perfil', param: null },
+};
 
 export interface Route {
   tab: Tab;
@@ -24,15 +29,16 @@ function subscribe(cb: () => void): () => void {
 export function useRoute(): Route {
   const hash = useSyncExternalStore(subscribe, current);
   const [tab, param] = hash.replace(/^#\/?/, '').split('/');
-  return { tab: TABS.includes(tab as Tab) ? (tab as Tab) : 'entrenar', param: param ? decodeURIComponent(param) : null };
+  if (OLD[tab]) return OLD[tab];
+  return { tab: TABS.includes(tab as Tab) ? (tab as Tab) : 'inicio', param: param ? decodeURIComponent(param) : null };
 }
 
 let depth = 0;
 
 /** Cambia de pestaña sin acumular historial (atrás sale de la app). */
-export function goTab(tab: Tab): void {
+export function goTab(tab: Tab, param?: string): void {
   depth = 0;
-  history.replaceState(null, '', `#/${tab}`);
+  history.replaceState(null, '', `#/${tab}${param ? `/${encodeURIComponent(param)}` : ''}`);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
   window.scrollTo(0, 0);
 }

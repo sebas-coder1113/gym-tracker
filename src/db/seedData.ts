@@ -111,6 +111,8 @@ const WEEKS: GroupDef[][][] = [
 const DONE_DAYS = ['w1d1', 'w1d2', 'w1d3', 'w1d4', 'w1d5', 'w2d1', 'w2d2', 'w2d3'];
 
 export const CYCLE_ID = 'main';
+/** Sube cuando un rediseño cambia valores por defecto de la interfaz (ver applyDesignDefaults). */
+export const DESIGN_VERSION = 2;
 
 export interface SeedData {
   exercises: Exercise[];
@@ -183,7 +185,9 @@ export function buildSeed(now: number): SeedData {
     cycleState: { doneDayIds: [...DONE_DAYS], cyclesCompleted: 0 },
     lastBackupAt: null,
     backupEveryDays: 14,
-    theme: 'dark',
+    theme: 'light',
+    userName: '',
+    uiVersion: DESIGN_VERSION,
     seededAt: now,
   };
 

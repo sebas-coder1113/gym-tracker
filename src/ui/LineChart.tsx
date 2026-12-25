@@ -49,6 +49,9 @@ export function LineChart({ points, unit }: { points: ChartPoint[]; unit: string
             <text className="chart-tick" x={PAD.left - 6} y={y(t) + 4} textAnchor="end">{formatNumber(Math.round(t * 10) / 10)}</text>
           </g>
         ))}
+        {points.length > 1 && (
+          <path className="chart-area" d={`${path} L${x(points.length - 1).toFixed(1)},${PAD.top + innerH} L${x(0).toFixed(1)},${PAD.top + innerH} Z`} />
+        )}
         <path className="chart-line" d={path} />
         {points.map((p, i) => (
           <g key={i} onClick={() => setSelected(i)}>

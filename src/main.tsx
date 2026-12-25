@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
-import { discardEmptyStaleSession, ensureSeed } from './db/actions';
+import { applyDesignDefaults, discardEmptyStaleSession, ensureSeed } from './db/actions';
 import './styles.css';
 
 // Funciona sin conexión: la app se guarda en el celular y se actualiza sola.
@@ -13,6 +13,7 @@ void navigator.storage?.persist?.();
 const root = createRoot(document.getElementById('root')!);
 
 ensureSeed()
+  .then(() => applyDesignDefaults())
   .then(() => discardEmptyStaleSession())
   .then(() => root.render(<App />))
   .catch((e: unknown) => {

@@ -5,11 +5,14 @@ PWA personal para registrar entrenamientos de gimnasio (reemplaza una hoja de Go
 ## Estado
 
 - Hecho (MVP, dic 2026): Entrenar, Rutinas, Progreso, Constancia, Datos; pruebas de lógica; publicada en GitHub Pages.
+- Rediseño "A · Claro y limpio" (25 dic 2026, aprobado con mockups): pestañas Inicio, Rutinas, Entrenar (botón central), Progreso (incluye Constancia) y Perfil (antes Datos). Entrenar usa tabla de series y oculta la barra inferior.
 - Fuera del MVP (no añadir sin pedirlo): cuentas, sincronización, temporizador de descanso, nutrición, social, recomendaciones.
 
 ## Reglas
 
 - Registrar debe tomar segundos: no añadir pasos ni ventanas al flujo de "Entrenar".
+- En Entrenar las filas salen ya rellenadas (tantas como series se hicieron la última vez) y un toque en ✓ guarda la serie; no cambiar eso por formularios.
+- Cambios de diseño o estructura: primero mockups con varias versiones y esperar aprobación.
 - El ciclo avanza por orden, no por calendario: siguiente pendiente = primer día sin marcar de la vuelta actual.
 - Cada serie guarda el peso y la unidad tal como se anotó; nunca convertir el historial, solo comparar en kg.
 - Récord = más peso, o el mismo peso con más repeticiones. El 1RM (Epley) siempre se etiqueta como estimación.
@@ -21,7 +24,8 @@ PWA personal para registrar entrenamientos de gimnasio (reemplaza una hoja de Go
 - `src/lib/`: lógica pura con sus pruebas (`cycle`, `records`, `units`, `stats`, `dates`, `csv`). Leer solo si se toca una regla de negocio.
 - `src/db/`: Dexie (`db.ts`), rutina inicial (`seedData.ts`), escrituras (`actions.ts`), copias (`backup.ts`), lectura en vivo (`useData.tsx`).
 - `src/screens/`: una pantalla por pestaña. `src/ui/`: componentes compartidos (ventanas inferiores, +/−, gráfico, navegación).
-- `src/styles.css`: todo el diseño (variables de tema arriba).
+- `src/styles.css`: todo el diseño (variables de tema arriba; claro por defecto, oscuro en Perfil). Letra Inter en `src/assets/`. Íconos en `src/ui/Icon.tsx` (sin emojis).
+- Mockups del rediseño: https://claude.ai/artifact/RCJK3VPwDxf6sGgrpxGuf9
 - `scripts/make-icons.mjs`: regenera los íconos. `scripts/publicar.sh`: prueba y sube `main`.
 
 ## Datos clave
