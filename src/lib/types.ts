@@ -50,6 +50,8 @@ export interface SessionItem {
   group: string;
   source: 'plan' | 'sub' | 'extra';
   replacesExerciseId?: string;
+  /** Series de este ejercicio en esta sesión cuando se quitaron o agregaron filas a mano. Si falta: tantas como la última vez. */
+  targetSets?: number;
 }
 
 export interface Session extends SyncMeta {

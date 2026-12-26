@@ -4,7 +4,7 @@ import { nextPendingDay } from '../lib/cycle';
 import { buildCsv } from '../lib/csv';
 import {
   addExtraItem, applyDesignDefaults, deleteSession, discardEmptyStaleSession, ensureSeed, ensureSession, finishSession, logSet, readSettings, resetAll,
-  substituteItem, switchSessionDay,
+  setItemTargetSets, substituteItem, switchSessionDay,
 } from './actions';
 import { exportBackup, importBackup, parseBackup } from './backup';
 import { GymDB } from './db';
@@ -78,6 +78,23 @@ describe('sesiones y avance del ciclo en la base de datos', () => {
 
     await finishSession(session.id, undefined, db);
     expect((await pending()).label).toBe('Semana 2 · Día 4');
+  });
+
+  it('las series de un ejercicio se pueden bajar hasta una; al sustituirlo se olvida el ajuste', async () => {
+    const session = await ensureSession('w1d1', db);
+    const [first, second] = session.items;
+    await setItemTargetSets(session.id, first.id, 2, db);
+    await setItemTargetSets(session.id, second.id, 0, db);
+    let s = (await db.sessions.get(session.id))!;
+    expect(s.items[0].targetSets).toBe(2);
+    expect(s.items[1].targetSets).toBe(1);
+    expect(s.items[2].targetSets).toBeUndefined();
+
+    await substituteItem(session.id, first.id, 'ex-pantorrilla', db);
+    s = (await db.sessions.get(session.id))!;
+    expect(s.items[0]).toMatchObject({ exerciseId: 'ex-pantorrilla', source: 'sub' });
+    expect(s.items[0].targetSets).toBeUndefined();
+    expect(s.items[1].targetSets).toBe(1);
   });
 
   it('al abrir la app descarta una sesión vacía de otro día, pero no una con series', async () => {

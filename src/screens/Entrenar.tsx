@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import {
-  addExtraItem, deleteSession, ensureSession, finishSession, logSet, removeItem, substituteItem, switchSessionDay,
+  addExtraItem, deleteSession, ensureSession, finishSession, logSet, removeItem, setItemTargetSets, substituteItem,
+  switchSessionDay,
 } from '../db/actions';
 import { useAppData, type AppData } from '../db/useData';
-import { buildSessionItems, findDay, groupTitle, nextPendingDay, orderedDays } from '../lib/cycle';
+import { buildSessionItems, findDay, groupTitle, nextPendingDay, orderedDays, targetSetCount } from '../lib/cycle';
 import { formatDate, todayISO } from '../lib/dates';
 import { bestSet, buildHistory, isPersonalRecord } from '../lib/records';
 import type { Exercise, SessionItem, SetEntry } from '../lib/types';
@@ -60,10 +61,11 @@ export function Entrenar() {
   const setsOf = (exerciseId: string) =>
     sessionSets.filter((s) => s.exerciseId === exerciseId).sort((a, b) => a.createdAt - b.createdAt);
 
-  // Un ejercicio queda completo al llegar a las series que se hicieron la última vez (mínimo una).
+  // Un ejercicio queda completo cuando no le quedan filas por marcar: salen tantas como la última vez,
+  // y se pueden quitar o agregar (mínimo una).
   const rows = items.map((it) => {
     const logged = setsOf(it.exerciseId);
-    const planned = Math.max(1, previousSets(data, it.exerciseId).length);
+    const planned = targetSetCount(it, previousSets(data, it.exerciseId).length);
     return { item: it, key: itemKey(it), logged, planned, complete: logged.length >= planned };
   });
   const doneCount = rows.filter((r) => r.logged.length > 0).length;
@@ -160,6 +162,11 @@ export function Entrenar() {
               navigator.vibrate?.(20);
               // Al marcar la última fila se pasa solo al siguiente ejercicio por hacer.
               setPicked(finished ? undefined : r.key);
+            }}
+            onTarget={async (count) => {
+              await setItemTargetSets(await withSession(), r.item.id, count);
+              // Si al quitar filas ya no queda ninguna por marcar, se pasa al siguiente ejercicio por hacer.
+              if (r.logged.length > 0 && r.logged.length >= count) setPicked(undefined);
             }}
             onMenu={() => setOverlay({ kind: 'menu', item: r.item })}
             onEditSet={(set) => setOverlay({ kind: 'editSet', set })}
@@ -319,11 +326,13 @@ interface CardProps {
   onToggle: () => void;
   /** `finished`: era la última fila pendiente del ejercicio. */
   onLog: (weight: number, reps: number, finished: boolean) => Promise<void>;
+  /** Cambia cuántas filas de series tiene el ejercicio en esta sesión. */
+  onTarget: (count: number) => Promise<void>;
   onMenu: () => void;
   onEditSet: (set: SetEntry) => void;
 }
 
-function ExerciseCard({ item, index, exercise, data, logged, open, onToggle, onLog, onMenu, onEditSet }: CardProps) {
+function ExerciseCard({ item, index, exercise, data, logged, open, onToggle, onLog, onTarget, onMenu, onEditSet }: CardProps) {
   const allSets = data.setsByExercise.get(exercise.id) ?? [];
   const prior = priorSets(data, exercise.id);
   const lastSets = previousSets(data, exercise.id);
@@ -335,14 +344,12 @@ function ExerciseCard({ item, index, exercise, data, logged, open, onToggle, onL
   const replaced = item.replacesExerciseId ? data.exById.get(item.replacesExerciseId) : undefined;
   const fallback = replaced && replaced.unit === exercise.unit ? bestSet(previousSets(data, replaced.id)) : null;
 
-  // "Agregar serie" suma filas por encima de las que se hicieron la última vez.
-  const [extra, setExtra] = useState(0);
   // Lo que el usuario escribió en la fila activa; se descarta al guardarla.
   const [typed, setTyped] = useState<{ row: number; weight?: number; reps?: number }>({ row: -1 });
   const [busy, setBusy] = useState(false);
 
-  const planned = Math.max(1, lastSets.length);
-  const total = Math.max(planned + extra, logged.length);
+  const planned = targetSetCount(item, lastSets.length);
+  const total = Math.max(planned, logged.length);
   const complete = logged.length >= planned;
   const best = bestSet(logged);
   const isRecord = best !== null && isPersonalRecord(best, prior);
@@ -366,7 +373,6 @@ function ExerciseCard({ item, index, exercise, data, logged, open, onToggle, onL
     setBusy(true);
     try {
       await onLog(draft.weight, draft.reps, logged.length + 1 >= total);
-      if (logged.length + 1 > planned) setExtra((n) => Math.max(0, n - 1));
     } finally {
       setBusy(false);
     }
@@ -469,9 +475,16 @@ function ExerciseCard({ item, index, exercise, data, logged, open, onToggle, onL
         <p className="record-hint"><Icon name="trophy" size={16} /> Nuevo récord: {formatSet(best, exercise.loadType)}</p>
       )}
 
-      <button className="add-set" onClick={() => setExtra((n) => n + 1)}>
-        <Icon name="plus" size={18} /> Agregar serie
-      </button>
+      <div className="set-actions">
+        {total > Math.max(1, logged.length) && (
+          <button className="add-set drop" onClick={() => onTarget(total - 1)}>
+            <Icon name="minus" size={18} /> Quitar serie
+          </button>
+        )}
+        <button className="add-set" onClick={() => onTarget(total + 1)}>
+          <Icon name="plus" size={18} /> Agregar serie
+        </button>
+      </div>
     </article>
   );
 }

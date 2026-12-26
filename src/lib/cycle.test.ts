@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildSessionItems, completeDay, duplicateWeek, moveItem, nextPendingDay, normalizeState, orderedDays, uncompleteDay,
+  buildSessionItems, completeDay, duplicateWeek, moveItem, nextPendingDay, normalizeState, orderedDays, targetSetCount,
+  uncompleteDay,
 } from './cycle';
 import type { Cycle, CycleState } from './types';
 
@@ -105,5 +106,14 @@ describe('edición del ciclo', () => {
   it('arma los ejercicios de la sesión con el nombre de su grupo', () => {
     const items = buildSessionItems(makeCycle().weeks[0].days[0]);
     expect(items).toEqual([{ id: 'w1d1i1', exerciseId: 'ex-a', group: 'Grupo', source: 'plan' }]);
+  });
+
+  it('pide las series de la última vez, salvo que se hayan quitado o agregado a mano (mínimo una)', () => {
+    const [item] = buildSessionItems(makeCycle().weeks[0].days[0]);
+    expect(targetSetCount(item, 3)).toBe(3);
+    expect(targetSetCount(item, 0)).toBe(1);
+    expect(targetSetCount({ ...item, targetSets: 2 }, 3)).toBe(2);
+    expect(targetSetCount({ ...item, targetSets: 4 }, 3)).toBe(4);
+    expect(targetSetCount({ ...item, targetSets: 0 }, 3)).toBe(1);
   });
 });

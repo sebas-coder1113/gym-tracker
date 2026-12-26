@@ -168,11 +168,20 @@ export async function switchSessionDay(sessionId: string, dayId: string, db: Gym
 
 export async function substituteItem(sessionId: string, itemId: string, exerciseId: string, db: GymDB = defaultDb): Promise<void> {
   await patchSession(db, sessionId, (s) => ({
-    items: s.items.map((it) =>
+    items: s.items.map(({ targetSets, ...it }) =>
       it.id === itemId && it.exerciseId !== exerciseId
+        // El sustituto vuelve a pedir las series de su propia última vez.
         ? { ...it, exerciseId, source: 'sub' as const, replacesExerciseId: it.replacesExerciseId ?? it.exerciseId }
-        : it,
+        : targetSets === undefined ? it : { ...it, targetSets },
     ),
+  }));
+}
+
+/** Fija cuántas series lleva un ejercicio en esta sesión (mínimo una). */
+export async function setItemTargetSets(sessionId: string, itemId: string, targetSets: number, db: GymDB = defaultDb): Promise<void> {
+  const count = Math.max(1, Math.floor(targetSets));
+  await patchSession(db, sessionId, (s) => ({
+    items: s.items.map((it) => (it.id === itemId ? { ...it, targetSets: count } : it)),
   }));
 }
 

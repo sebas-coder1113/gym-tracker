@@ -74,6 +74,11 @@ export function buildSessionItems(day: CycleDay): SessionItem[] {
   );
 }
 
+/** Cuántas series pide un ejercicio en la sesión: las que se fijaron a mano o, si no, las de la última vez (mínimo una). */
+export function targetSetCount(item: SessionItem, lastCount: number): number {
+  return Math.max(1, Math.floor(item.targetSets ?? lastCount));
+}
+
 /** Copia una semana (con ids nuevos) y la inserta justo después de la original. */
 export function duplicateWeek(cycle: Cycle, weekId: string, newId: () => string): Cycle {
   const index = cycle.weeks.findIndex((w) => w.id === weekId);
