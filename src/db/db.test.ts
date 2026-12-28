@@ -4,7 +4,7 @@ import { nextPendingDay } from '../lib/cycle';
 import { buildCsv } from '../lib/csv';
 import {
   addExtraItem, applyDesignDefaults, deleteSession, discardEmptyStaleSession, ensureSeed, ensureSession, finishSession, logSet, readSettings, resetAll,
-  setItemTargetSets, substituteItem, switchSessionDay,
+  setDayStatus, setItemTargetSets, substituteItem, switchSessionDay,
 } from './actions';
 import { exportBackup, importBackup, parseBackup } from './backup';
 import { GymDB } from './db';
@@ -57,7 +57,7 @@ describe('sesiones y avance del ciclo en la base de datos', () => {
       const session = await ensureSession(dayId, db);
       await finishSession(session.id, undefined, db);
     }
-    expect((await readSettings(db)).cycleState).toEqual({ doneDayIds: [], cyclesCompleted: 1 });
+    expect((await readSettings(db)).cycleState).toEqual({ doneDayIds: [], skippedDayIds: [], cyclesCompleted: 1 });
     expect((await pending()).label).toBe('Semana 1 · Día 1');
   });
 
@@ -78,6 +78,24 @@ describe('sesiones y avance del ciclo en la base de datos', () => {
 
     await finishSession(session.id, undefined, db);
     expect((await pending()).label).toBe('Semana 2 · Día 4');
+  });
+
+  it('saltar un día lo saca de pendientes sin marcarlo hecho; entrenarlo después lo deja hecho', async () => {
+    expect((await pending()).label).toBe('Semana 2 · Día 4');
+    let s = await setDayStatus('w2d4', 'skipped', db);
+    expect(s.skippedDayIds).toEqual(['w2d4']);
+    expect(s.doneDayIds).not.toContain('w2d4');
+    expect((await pending()).label).toBe('Semana 2 · Día 5');
+
+    s = await setDayStatus('w2d4', 'pending', db);
+    expect(s.skippedDayIds).toEqual([]);
+    expect((await pending()).label).toBe('Semana 2 · Día 4');
+
+    await setDayStatus('w2d4', 'skipped', db);
+    const session = await ensureSession('w2d4', db);
+    s = await finishSession(session.id, undefined, db);
+    expect(s.skippedDayIds).toEqual([]);
+    expect(s.doneDayIds).toContain('w2d4');
   });
 
   it('las series de un ejercicio se pueden bajar hasta una; al sustituirlo se olvida el ajuste', async () => {
@@ -154,7 +172,7 @@ describe('exportar e importar', () => {
     await fillSomeData();
     const { data, app, schemaVersion } = await exportBackup(db);
     expect(app).toBe('gym-tracker');
-    expect(schemaVersion).toBe(1);
+    expect(schemaVersion).toBe(2);
     expect(data.exercises).toHaveLength(39);
     expect(data.cycles).toHaveLength(1);
     expect(data.sessions).toHaveLength(2);

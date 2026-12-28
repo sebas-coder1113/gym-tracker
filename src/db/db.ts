@@ -17,6 +17,13 @@ export class GymDB extends Dexie {
       sets: 'id, exerciseId, sessionId',
       meta: 'key',
     });
+    // v2: el estado del ciclo guarda los días saltados (`skippedDayIds`). Las tablas no cambian.
+    this.version(2).upgrade(async (tx) => {
+      await tx.table('meta').where('key').equals('cycleState').modify((row: MetaRow) => {
+        const value = row.value as { skippedDayIds?: string[] } | null;
+        if (value && typeof value === 'object' && !Array.isArray(value.skippedDayIds)) value.skippedDayIds = [];
+      });
+    });
   }
 }
 

@@ -209,7 +209,7 @@ export function Entrenar() {
                         <span className="list-title">Día {d + 1}</span>
                         <span className="list-sub">{day.groups.map((g) => g.name).join(' · ') || 'Sin ejercicios'}</span>
                       </span>
-                      {day.id === pending?.day.id ? <span className="tag tag-accent">Siguiente</span> : done ? <span className="tag tag-done">Hecho</span> : null}
+                      {day.id === pending?.day.id ? <span className="tag tag-accent">Siguiente</span> : done ? <span className="tag tag-done">Hecho</span> : cycleState.skippedDayIds.includes(day.id) ? <span className="tag">Saltado</span> : null}
                     </button>
                   );
                 })}

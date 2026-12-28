@@ -13,7 +13,7 @@ PWA personal para registrar entrenamientos de gimnasio (reemplaza una hoja de Go
 - Registrar debe tomar segundos: no añadir pasos ni ventanas al flujo de "Entrenar".
 - En Entrenar las filas salen ya rellenadas (tantas como series se hicieron la última vez) y un toque en ✓ guarda la serie; no cambiar eso por formularios.
 - Cambios de diseño o estructura: primero mockups con varias versiones y esperar aprobación.
-- El ciclo avanza por orden, no por calendario: siguiente pendiente = primer día sin marcar de la vuelta actual.
+- El ciclo avanza por orden, no por calendario: siguiente pendiente = primer día sin marcar de la vuelta actual. Un día puede estar pendiente, hecho o saltado (se marca en Rutinas): el saltado no cuenta como hecho, pero ya no se pide; la vuelta se cierra cuando no queda ninguno pendiente.
 - Cada serie guarda el peso y la unidad tal como se anotó; nunca convertir el historial, solo comparar en kg.
 - Récord = más peso, o el mismo peso con más repeticiones. El 1RM (Epley) siempre se etiqueta como estimación.
 - Todo registro lleva `id`, `updatedAt`, `deletedAt` (borrado suave) pensando en sincronizar después. Si cambia el esquema: nueva `version()` en Dexie y subir `BACKUP_VERSION`.

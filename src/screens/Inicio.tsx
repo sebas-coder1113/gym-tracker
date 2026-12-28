@@ -86,21 +86,23 @@ export function Inicio() {
           <div className="cycle-days">
             {week.days.map((d, i) => {
               const isDone = cycleState.doneDayIds.includes(d.id);
+              const isSkipped = cycleState.skippedDayIds.includes(d.id);
               const isNext = d.id === pending.day.id;
               return (
                 <div
                   key={d.id}
-                  className={`cycle-day${isDone ? ' done' : isNext ? ' next' : ''}`}
+                  className={`cycle-day${isDone ? ' done' : isSkipped ? ' skipped' : isNext ? ' next' : ''}`}
                   role="img"
-                  aria-label={`Día ${i + 1}${isDone ? ', hecho' : isNext ? ', siguiente' : ', pendiente'}`}
+                  aria-label={`Día ${i + 1}${isDone ? ', hecho' : isSkipped ? ', saltado' : isNext ? ', siguiente' : ', pendiente'}`}
                 >
-                  {isDone ? <Icon name="check" size={20} /> : i + 1}
+                  {isDone ? <Icon name="check" size={20} /> : isSkipped ? <Icon name="minus" size={20} /> : i + 1}
                 </div>
               );
             })}
           </div>
           <p className="hint">
             {cycleState.doneDayIds.length} de {plural(days.length, 'día', 'días')} del ciclo hechos
+            {cycleState.skippedDayIds.length > 0 && ` · ${plural(cycleState.skippedDayIds.length, 'saltado', 'saltados')}`}
             {cycleState.cyclesCompleted > 0 && ` · ${plural(cycleState.cyclesCompleted, 'ciclo completado', 'ciclos completados')}`}
           </p>
         </section>

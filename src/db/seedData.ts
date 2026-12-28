@@ -182,7 +182,7 @@ export function buildSeed(now: number): SeedData {
 
   const settings: Settings = {
     weeklyGoal: 5,
-    cycleState: { doneDayIds: [...DONE_DAYS], cyclesCompleted: 0 },
+    cycleState: { doneDayIds: [...DONE_DAYS], skippedDayIds: [], cyclesCompleted: 0 },
     lastBackupAt: null,
     backupEveryDays: 14,
     theme: 'light',

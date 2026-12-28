@@ -81,6 +81,8 @@ export interface SetEntry extends SyncMeta {
 export interface CycleState {
   /** Días ya hechos en la vuelta actual del ciclo. */
   doneDayIds: string[];
+  /** Días que se dejaron pasar en la vuelta actual: no cuentan como hechos, pero ya no se piden. */
+  skippedDayIds: string[];
   cyclesCompleted: number;
 }
 

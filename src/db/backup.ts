@@ -2,7 +2,7 @@ import type { Cycle, Exercise, MetaRow, Session, SetEntry } from '../lib/types';
 import type { GymDB } from './db';
 
 export const BACKUP_APP = 'gym-tracker';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 
 export interface Backup {
   app: typeof BACKUP_APP;

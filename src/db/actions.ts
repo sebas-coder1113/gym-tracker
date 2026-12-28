@@ -1,5 +1,5 @@
 // Todas las escrituras a la base de datos pasan por aquí.
-import { buildSessionItems, completeDay, findDay, uncompleteDay } from '../lib/cycle';
+import { buildSessionItems, completeDay, findDay, skipDay, uncompleteDay } from '../lib/cycle';
 import { todayISO } from '../lib/dates';
 import type { Cycle, CycleState, Exercise, Session, SessionItem, SetEntry, Settings } from '../lib/types';
 import { db as defaultDb, type GymDB } from './db';
@@ -263,20 +263,26 @@ export async function saveCycle(cycle: Cycle, db: GymDB = defaultDb): Promise<vo
     const settings = await readSettings(db);
     const ids = new Set(next.weeks.flatMap((w) => w.days.map((d) => d.id)));
     const doneDayIds = settings.cycleState.doneDayIds.filter((id) => ids.has(id));
-    if (doneDayIds.length !== settings.cycleState.doneDayIds.length) {
-      await writeSettings(db, { cycleState: { ...settings.cycleState, doneDayIds } }, now);
+    const before = settings.cycleState.skippedDayIds ?? [];
+    const skippedDayIds = before.filter((id) => ids.has(id));
+    if (doneDayIds.length !== settings.cycleState.doneDayIds.length || skippedDayIds.length !== before.length) {
+      await writeSettings(db, { cycleState: { ...settings.cycleState, doneDayIds, skippedDayIds } }, now);
     }
   });
 }
 
-export async function setDayDone(dayId: string, done: boolean, db: GymDB = defaultDb): Promise<void> {
-  await db.transaction('rw', db.tables, async () => {
+export type DayStatus = 'pending' | 'done' | 'skipped';
+
+/** Marca a mano un día del ciclo como pendiente, hecho o saltado. Devuelve cómo queda el ciclo. */
+export async function setDayStatus(dayId: string, status: DayStatus, db: GymDB = defaultDb): Promise<CycleState> {
+  return db.transaction('rw', db.tables, async () => {
     const cycle = await getCycle(db);
-    const settings = await readSettings(db);
-    const cycleState = done
-      ? completeDay(cycle, settings.cycleState, dayId)
-      : uncompleteDay(cycle, settings.cycleState, dayId);
+    const { cycleState: current } = await readSettings(db);
+    const cycleState = status === 'done'
+      ? completeDay(cycle, current, dayId)
+      : status === 'skipped' ? skipDay(cycle, current, dayId) : uncompleteDay(cycle, current, dayId);
     await writeSettings(db, { cycleState });
+    return cycleState;
   });
 }
 

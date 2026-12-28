@@ -34,25 +34,30 @@ export function findDay(cycle: Cycle, dayId: string | null | undefined): DayRef 
   return orderedDays(cycle).find((r) => r.day.id === dayId) ?? null;
 }
 
-/** Quita marcas de días que ya no existen y cierra la vuelta si todos están hechos. */
+/**
+ * Quita marcas de días que ya no existen y cierra la vuelta cuando no queda ningún día pendiente
+ * (todos hechos o saltados). La vuelta cuenta como ciclo completado si se hizo al menos un día.
+ */
 export function normalizeState(cycle: Cycle, state: CycleState): CycleState {
   const ids = orderedDays(cycle).map((r) => r.day.id);
   const done = state.doneDayIds.filter((id) => ids.includes(id));
-  if (ids.length > 0 && done.length >= ids.length) {
-    return { doneDayIds: [], cyclesCompleted: state.cyclesCompleted + 1 };
+  // `?? []`: lo guardado antes de que existiera "saltar día" (y las copias viejas) no trae esta lista.
+  const skipped = (state.skippedDayIds ?? []).filter((id) => ids.includes(id) && !done.includes(id));
+  if (ids.length > 0 && done.length + skipped.length >= ids.length) {
+    return { doneDayIds: [], skippedDayIds: [], cyclesCompleted: state.cyclesCompleted + (done.length > 0 ? 1 : 0) };
   }
-  return { doneDayIds: done, cyclesCompleted: state.cyclesCompleted };
+  return { doneDayIds: done, skippedDayIds: skipped, cyclesCompleted: state.cyclesCompleted };
 }
 
 /**
- * Siguiente día pendiente: el primero, por orden, que no está hecho en esta vuelta.
- * No depende del calendario: si falto un día, sigue siendo el mismo.
+ * Siguiente día pendiente: el primero, por orden, que no está hecho ni saltado en esta vuelta.
+ * No depende del calendario: si falto un día, sigue siendo el mismo hasta que lo haga o lo salte.
  */
 export function nextPendingDay(cycle: Cycle, state: CycleState): DayRef | null {
   const days = orderedDays(cycle);
   if (days.length === 0) return null;
-  const done = new Set(state.doneDayIds);
-  return days.find((r) => !done.has(r.day.id)) ?? days[0];
+  const resolved = new Set([...state.doneDayIds, ...(state.skippedDayIds ?? [])]);
+  return days.find((r) => !resolved.has(r.day.id)) ?? days[0];
 }
 
 /** Marca un día como hecho. Si con eso se completan todos, empieza una vuelta nueva. */
@@ -62,9 +67,25 @@ export function completeDay(cycle: Cycle, state: CycleState, dayId: string | nul
   return normalizeState(cycle, { ...clean, doneDayIds: [...clean.doneDayIds, dayId] });
 }
 
+/** Vuelve a dejar un día pendiente, estuviera hecho o saltado. */
 export function uncompleteDay(cycle: Cycle, state: CycleState, dayId: string): CycleState {
   const clean = normalizeState(cycle, state);
-  return { ...clean, doneDayIds: clean.doneDayIds.filter((id) => id !== dayId) };
+  return {
+    ...clean,
+    doneDayIds: clean.doneDayIds.filter((id) => id !== dayId),
+    skippedDayIds: clean.skippedDayIds.filter((id) => id !== dayId),
+  };
+}
+
+/** Salta un día: no queda como hecho, pero deja de pedirse en esta vuelta. Si era el último pendiente, empieza una vuelta nueva. */
+export function skipDay(cycle: Cycle, state: CycleState, dayId: string): CycleState {
+  const clean = normalizeState(cycle, state);
+  if (!findDay(cycle, dayId) || clean.skippedDayIds.includes(dayId)) return clean;
+  return normalizeState(cycle, {
+    ...clean,
+    doneDayIds: clean.doneDayIds.filter((id) => id !== dayId),
+    skippedDayIds: [...clean.skippedDayIds, dayId],
+  });
 }
 
 /** Ejercicios de un día listos para una sesión. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { newId, saveCycle, setDayDone } from '../db/actions';
+import { newId, saveCycle, setDayStatus } from '../db/actions';
 import { useAppData } from '../db/useData';
 import { duplicateWeek, moveItem, nextPendingDay } from '../lib/cycle';
 import type { Cycle, Exercise } from '../lib/types';
@@ -76,6 +76,7 @@ function CycleEditor() {
           {w.days.map((d, di) => {
             const isOpen = openDay === d.id;
             const done = cycleState.doneDayIds.includes(d.id);
+            const skipped = cycleState.skippedDayIds.includes(d.id);
             return (
               <div key={d.id} className={`day${isOpen ? ' open' : ''}`}>
                 <button className="day-toggle" aria-expanded={isOpen} onClick={() => setOpenDay(isOpen ? null : d.id)}>
@@ -83,18 +84,33 @@ function CycleEditor() {
                     <span className="list-title">Día {di + 1}</span>
                     <span className="list-sub">{d.groups.map((g) => g.name).join(' · ') || 'Sin ejercicios'}</span>
                   </span>
-                  {pending?.day.id === d.id ? <span className="tag tag-accent">Siguiente</span> : done ? <span className="tag">Hecho ✓</span> : null}
+                  {pending?.day.id === d.id ? <span className="tag tag-accent">Siguiente</span> : done ? <span className="tag">Hecho ✓</span> : skipped ? <span className="tag">Saltado</span> : null}
                   <span className="chevron">{isOpen ? '▾' : '▸'}</span>
                 </button>
 
                 {isOpen && (
                   <div className="day-body">
+                    <div className="day-status">
+                      {done || skipped ? (
+                        <button className="tool tool-text" onClick={() => void setDayStatus(d.id, 'pending')}>Marcar pendiente</button>
+                      ) : (
+                        <>
+                          <button className="tool tool-text" onClick={() => void setDayStatus(d.id, 'done')}>Marcar hecho</button>
+                          <button
+                            className="tool tool-text"
+                            onClick={async () => {
+                              const next = await setDayStatus(d.id, 'skipped');
+                              // Si era el último día pendiente, la vuelta se cierra y todas las marcas se limpian.
+                              const restarted = !next.skippedDayIds.includes(d.id);
+                              toast(restarted ? `Día ${di + 1} saltado. Empieza una vuelta nueva del ciclo.` : `Día ${di + 1} saltado: ya no se pide en esta vuelta`);
+                            }}
+                          >Saltar día</button>
+                        </>
+                      )}
+                    </div>
                     <div className="tools tools-row">
                       <button className="tool" aria-label="Subir día" disabled={di === 0} onClick={() => update((c) => { const x = week(c, w.id); x.days = moveItem(x.days, di, -1); })}>↑</button>
                       <button className="tool" aria-label="Bajar día" disabled={di === w.days.length - 1} onClick={() => update((c) => { const x = week(c, w.id); x.days = moveItem(x.days, di, 1); })}>↓</button>
-                      <button className="tool tool-text" onClick={() => void setDayDone(d.id, !done)}>
-                        {done ? 'Marcar pendiente' : 'Marcar hecho'}
-                      </button>
                       <button
                         className="tool danger"
                         aria-label="Eliminar día"
